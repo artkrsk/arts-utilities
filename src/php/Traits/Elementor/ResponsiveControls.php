@@ -101,7 +101,9 @@ trait ResponsiveControls {
 	}
 
 	/**
-	 * Retrieves the responsive queries based on the enabled map.
+	 * Retrieves the responsive queries based on the enabled map: one for each breakpoint that is on.
+	 * The caller joins them with a comma, which means "or", so a `not` for a breakpoint that is off
+	 * would match every other width.
 	 *
 	 * @since 1.0.0
 	 *
@@ -113,51 +115,42 @@ trait ResponsiveControls {
 			return array();
 		}
 
-		$elementor_breakpoints     = \Elementor\Plugin::$instance->breakpoints;
-		$breakpoints_config        = $elementor_breakpoints->get_breakpoints_config();
-		$widescreen_key            = self::get_string_value( $elementor_breakpoints::BREAKPOINT_KEY_WIDESCREEN );
-		$has_widescreen_breakpoint = false;
-		$queries                   = array();
+		$elementor_breakpoints = \Elementor\Plugin::$instance->breakpoints;
+		$desktop_max_width     = 0;
+		$queries               = array();
 
-		foreach ( $breakpoints_config as $breakpoint => $config ) {
-			if ( ! is_array( $config ) || ! isset( $config['is_enabled'], $config['direction'], $config['value'] ) ) {
+		foreach ( $elementor_breakpoints->get_breakpoints_config() as $breakpoint => $config ) {
+			if ( ! is_array( $config ) || ! isset( $config['is_enabled'], $config['direction'], $config['value'] ) || ! $config['is_enabled'] ) {
 				continue;
 			}
 
-			if ( in_array( $breakpoint, array_keys( $enabled_map ), true ) && $config['is_enabled'] ) {
-				if ( $enabled_map[ $breakpoint ] === 'yes' ) {
-					if ( $config['direction'] === 'max' ) {
-						$min_width = $elementor_breakpoints->get_device_min_breakpoint( $breakpoint );
-						$queries[] = '(min-width: ' . self::get_string_value( $min_width ) . 'px) and (max-width: ' . self::get_string_value( $config['value'] ) . 'px)';
-					} else {
-						$queries[] = '(min-width: ' . self::get_string_value( $config['value'] ) . 'px)';
-					}
-				} else {
-					if ( $config['direction'] === 'min' ) {
-						$queries[] = 'not (min-width: ' . self::get_string_value( $config['value'] ) . 'px)';
-					}
-				}
+			$value = self::get_string_value( $config['value'] );
 
-				if ( $breakpoint === $widescreen_key ) {
-					$has_widescreen_breakpoint = true;
-				}
+			if ( $breakpoint === $elementor_breakpoints::BREAKPOINT_KEY_WIDESCREEN ) {
+				$desktop_max_width = absint( $value ) - 1;
+			}
+
+			if ( ! isset( $enabled_map[ $breakpoint ] ) || $enabled_map[ $breakpoint ] !== 'yes' ) {
+				continue;
+			}
+
+			if ( $config['direction'] === 'max' ) {
+				$min_width = $elementor_breakpoints->get_device_min_breakpoint( $breakpoint );
+				$queries[] = '(min-width: ' . self::get_string_value( $min_width ) . "px) and (max-width: {$value}px)";
+			} else {
+				$queries[] = "(min-width: {$value}px)";
 			}
 		}
 
-		if ( array_key_exists( 'desktop', $enabled_map ) ) {
-			if ( $enabled_map['desktop'] === 'yes' ) {
-				$min_width = $elementor_breakpoints->get_desktop_min_point();
-				$queries[] = '(min-width: ' . self::get_string_value( $min_width ) . 'px)';
+		if ( isset( $enabled_map['desktop'] ) && $enabled_map['desktop'] === 'yes' ) {
+			$min_width = $elementor_breakpoints->get_desktop_min_point();
+			$query     = '(min-width: ' . self::get_string_value( $min_width ) . 'px)';
 
-				if ( $has_widescreen_breakpoint && isset( $breakpoints_config[ $widescreen_key ] ) && is_array( $breakpoints_config[ $widescreen_key ] ) && isset( $breakpoints_config[ $widescreen_key ]['value'] ) ) {
-					$queries[] = ' and (max-width: ' . self::get_string_value( $breakpoints_config[ $widescreen_key ]['value'] ) . 'px)';
-				}
-			} else {
-				if ( $has_widescreen_breakpoint && isset( $breakpoints_config[ $widescreen_key ] ) && is_array( $breakpoints_config[ $widescreen_key ] ) && isset( $breakpoints_config[ $widescreen_key ]['value'] ) ) {
-					$min_width = $elementor_breakpoints->get_desktop_min_point();
-					$queries[] = 'not ((min-width: ' . self::get_string_value( $min_width ) . 'px) and (max-width: ' . self::get_string_value( $breakpoints_config[ $widescreen_key ]['value'] ) . 'px))';
-				}
+			if ( $desktop_max_width > 0 ) {
+				$query .= " and (max-width: {$desktop_max_width}px)";
 			}
+
+			$queries[] = $query;
 		}
 
 		return $queries;
