@@ -249,7 +249,8 @@ trait Kit {
 			return '';
 		}
 
-		$regex = '/(?<=globals\/colors\?id=)[a-z0-9]+/i';
+		// Ids set in code and ids Elementor syncs from its v4 variables ("v4-<label>") carry "-" and "_".
+		$regex = '/(?<=globals\/colors\?id=)[a-z0-9_-]+/i';
 		preg_match( $regex, $input, $match );
 
 		return $match ? $match[0] : '';
